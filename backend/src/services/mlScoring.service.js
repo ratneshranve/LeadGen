@@ -1,6 +1,7 @@
 const axios = require("axios");
 const config = require("../../config/env");
 const Lead = require("../models/Lead.model");
+const LeadSource = require("../models/LeadSource.model");
 const Activity = require("../models/Activity.model");
 const logger = require("../utils/logger");
 const { extractFeatures } = require("./leadFeatures.util");
@@ -21,7 +22,7 @@ class MlScoringService {
       const features = extractFeatures(lead);
       const { data } = await axios.post(`${config.mlService.url}/predict`, features, {
         headers: { "X-API-Key": config.mlService.apiKey || "" },
-        timeout: 5000,
+        timeout: 15000,
       });
 
       lead.score = data.score;
