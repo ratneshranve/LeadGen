@@ -49,6 +49,14 @@ const notificationSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    // Read receipts for broadcasts (recipientId null): one shared isRead flag would
+    // mark a broadcast read for everyone as soon as one user opened it.
+    readBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
   {
     timestamps: true,

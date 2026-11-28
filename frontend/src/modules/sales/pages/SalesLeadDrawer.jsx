@@ -45,7 +45,6 @@ const timeAgo = (date) => {
 export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, refreshKey = 0 }) => {
   const [noteText, setNoteText] = useState("");
   const [noteChannel, setNoteChannel] = useState("note");
-  const [feedback, setFeedback] = useState("");
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [isToastOpen, setIsToastOpen] = useState(false);
@@ -60,16 +59,14 @@ export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, ref
   const [leadFollowups, setLeadFollowups] = useState([]);
   const [activities, setActivities] = useState([]);
 
-  const leadId = lead?.id;
-
   const loadDetails = useCallback(() => {
     if (!lead) return;
     followupsApi
-      .getForLead(leadId)
-      .then((data) => setLeadFollowups((Array.isArray(data) ? data : []).map((f) => adaptFollowUp({ ...f, leadId: { _id: leadId, name: lead.name, company: lead.company, phone: lead.phone, email: lead.email, status } }))))
+      .getForLead(lead.id)
+      .then((data) => setLeadFollowups((Array.isArray(data) ? data : []).map((f) => adaptFollowUp({ ...f, leadId: { _id: lead.id, name: lead.name, company: lead.company, phone: lead.phone, email: lead.email, status } }))))
       .catch(() => setLeadFollowups([]));
     leadsApi
-      .getActivities(leadId, { limit: 8 })
+      .getActivities(lead.id, { limit: 8 })
       .then((data) => setActivities(data.activities || []))
       .catch(() => setActivities([]));
   }, [lead, status]);
@@ -77,7 +74,6 @@ export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, ref
   useEffect(() => {
     if (!isOpen || !lead) return;
     setStatus(lead.status || "New");
-    setFeedback("");
     setNoteText("");
     setAiDraft("");
     setAiError("");
@@ -106,12 +102,12 @@ export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, ref
     leadsApi
       .update(lead.id, { status: next })
       .then(() => {
-        setFeedback(`Status updated to ${next}.`);
+        showToast(`Status updated to ${next}.`);
         loadDetails();
       })
       .catch((err) => {
         setStatus(previous);
-        setFeedback(err.message || "Failed to update status.");
+        showToast(err.message || "Failed to update status.");
       })
       .finally(() => setIsSavingStatus(false));
   };
@@ -129,11 +125,10 @@ export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, ref
       .addInteraction(lead.id, { channel: noteChannel, note: noteText.trim() })
       .then(() => {
         showToast(`Note added for ${lead.name}`);
-        setFeedback("Saved to the lead's history.");
         setNoteText("");
         loadDetails();
       })
-      .catch((err) => setFeedback(err.message || "Failed to add note."))
+      .catch((err) => showToast(err.message || "Failed to add note."))
       .finally(() => setIsSavingNote(false));
   };
 
@@ -154,11 +149,10 @@ export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, ref
       .addInteraction(lead.id, { channel: "ai_draft_approved", note: aiDraft.trim() })
       .then(() => {
         showToast("Reply approved and logged as an interaction.");
-        setFeedback("Reply approved and logged as an interaction.");
         setAiDraft("");
         loadDetails();
       })
-      .catch((err) => setFeedback(err.message || "Failed to save the approved reply."))
+      .catch((err) => showToast(err.message || "Failed to save the approved reply."))
       .finally(() => setIsSavingNote(false));
   };
 
@@ -376,7 +370,6 @@ export const SalesLeadDrawer = ({ lead, isOpen, onClose, onScheduleFollowUp, ref
               </button>
             </div>
           </form>
-          {feedback && <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600 }}>{feedback}</span>}
         </div>
 
         {/* Recent activity */}

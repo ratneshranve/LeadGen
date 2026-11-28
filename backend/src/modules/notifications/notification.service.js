@@ -173,20 +173,36 @@ class NotificationService {
   }
 
   async getUserNotifications(user) {
-    return await Notification.find(this.visibilityQuery(user)).sort("-createdAt").limit(50);
+    const notifications = await Notification.find(this.visibilityQuery(user)).sort("-createdAt").limit(50).lean();
+    const userId = user._id.toString();
+    // isRead is per user: personal notifications use their own flag, broadcasts use readBy.
+    return notifications.map(({ readBy = [], ...n }) => ({
+      ...n,
+      isRead: n.recipientId ? n.isRead : readBy.some((id) => id.toString() === userId),
+    }));
   }
 
   async markAsRead(notificationId, user) {
     const notif = await Notification.findOne({ _id: notificationId, ...this.visibilityQuery(user) });
-    if (notif) {
+    if (!notif) return null;
+    if (notif.recipientId) {
       notif.isRead = true;
       await notif.save();
+    } else {
+      await Notification.updateOne({ _id: notif._id }, { $addToSet: { readBy: user._id } });
     }
     return notif;
   }
 
   async markAllAsRead(user) {
-    await Notification.updateMany(this.visibilityQuery(user), { $set: { isRead: true } });
+    const roles = user.role === "salesperson" ? ["salesperson", "all"] : ["admin", "all"];
+    await Promise.all([
+      Notification.updateMany({ recipientId: user._id, isRead: false }, { $set: { isRead: true } }),
+      Notification.updateMany(
+        { recipientId: null, targetRole: { $in: roles }, readBy: { $ne: user._id } },
+        { $addToSet: { readBy: user._id } }
+      ),
+    ]);
     return true;
   }
 }

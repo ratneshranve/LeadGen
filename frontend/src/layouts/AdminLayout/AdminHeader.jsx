@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { notificationsApi, NOTIFICATIONS_CHANGED_EVENT } from "../../api/notificationsApi";
 import {
   Search,
   Bell,
@@ -43,21 +44,23 @@ export const AdminHeader = ({ toggleMobileSidebar }) => {
 
   const { title } = getHeaderDetails();
 
-  // Dynamic unread count for Admin (Work done by sales persons & lead assignments)
-  const getAdminUnreadNotifCount = () => {
-    try {
-      const saved = localStorage.getItem("leadflow_v3_notifications");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((n) => !n.read && n.targetRole !== "sales").length;
-        }
-      }
-    } catch (e) {}
-    return 8;
-  };
-
-  const adminUnreadCount = getAdminUnreadNotifCount();
+  // Live unread count: refreshed on navigation, every minute, and whenever the
+  // notifications page marks something read.
+  const [adminUnreadCount, setAdminUnreadCount] = useState(0);
+  useEffect(() => {
+    const refresh = () =>
+      notificationsApi
+        .getAll()
+        .then((data) => setAdminUnreadCount((Array.isArray(data) ? data : []).filter((n) => !n.isRead).length))
+        .catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    };
+  }, [location.pathname]);
 
   // Search filtering logic
   const searchResults = searchQuery.trim()
@@ -99,7 +102,8 @@ export const AdminHeader = ({ toggleMobileSidebar }) => {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const displayName = user?.name || "Admin";
+
+  const displayName = user?.name || "Admin";
   const initials = displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
   const roleLabel = user?.role === "MASTER_ADMIN" ? "Master admin" : "Administrator";
 
