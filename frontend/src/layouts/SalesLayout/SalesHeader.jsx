@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Bell, CalendarDays, ArrowUpRight } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { SalesLogoMark } from "../../components/brand/BrandMark";
+import { notificationsApi, NOTIFICATIONS_CHANGED_EVENT } from "../../api/notificationsApi";
 import "./SalesLayout.css";
 
 const NAV_ITEMS = [
@@ -35,26 +36,23 @@ export const SalesHeader = () => {
   const firstName = currentSalesperson.split(" ")[0];
   const initials = currentSalesperson.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
 
-  // Dynamic unread count
-  const getUnreadNotifCount = () => {
-    try {
-      const saved = localStorage.getItem("leadflow_v3_notifications");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((n) => {
-            if (n.read) return false;
-            if (n.targetRole === "admin") return false;
-            if (n.targetUser && n.targetUser !== "all" && n.targetUser !== currentSalesperson) return false;
-            return true;
-          }).length;
-        }
-      }
-    } catch (e) {}
-    return 3;
-  };
-
-  const unreadBadgeCount = getUnreadNotifCount();
+  // Live unread count: refreshed on navigation, every minute, and whenever the
+  // notifications page marks something read.
+  const [unreadBadgeCount, setUnreadBadgeCount] = useState(0);
+  useEffect(() => {
+    const refresh = () =>
+      notificationsApi
+        .getAll()
+        .then((data) => setUnreadBadgeCount((Array.isArray(data) ? data : []).filter((n) => !n.isRead).length))
+        .catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    };
+  }, [path]);
 
   return (
     <header className="sales-app-topbar">

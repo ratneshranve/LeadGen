@@ -30,6 +30,8 @@ export const adaptLead = (lead) => ({
   priority: lead.priority || null,
   estimatedValue: lead.estimatedValue || 0,
   notes: lead.notes || "",
+  nextFollowUpDate: lead.nextFollowUpDate ? new Date(lead.nextFollowUpDate) : null,
+  nextFollowUp: lead.nextFollowUpDate ? formatDate(lead.nextFollowUpDate) : "",
   createdDate: formatDate(lead.createdAt),
   createdAt: lead.createdAt,
   raw: lead,

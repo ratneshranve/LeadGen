@@ -57,7 +57,7 @@ const runFollowupsTasksCalendarTests = async () => {
     logger.info(`✅ Scheduled Follow-up ID: [${followup._id}] | Type: ${followup.type} | Date: ${new Date(followup.scheduledAt).toLocaleDateString()}`);
 
     logger.info("Step 2: Testing Follow-up Resolution & Activity Timeline Logging...");
-    const completed = await followUpService.markAsCompleted(followup._id, "Meeting went exceptionally well. Proposal requested.", testUser);
+    const completed = await followUpService.markAsCompleted(followup._id, { notes: "Meeting went exceptionally well. Proposal requested." }, testUser);
     logger.info(`✅ Follow-up Marked as Completed! Status: ${completed.status}`);
 
     logger.info("Step 3: Testing Task Creation, Assignment & Completion...");

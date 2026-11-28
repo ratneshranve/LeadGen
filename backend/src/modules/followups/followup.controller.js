@@ -31,15 +31,15 @@ const updateFollowUp = asyncHandler(async (req, res) => {
 });
 
 const markAsCompleted = asyncHandler(async (req, res) => {
-  const { notes } = req.body;
-  const followUp = await followUpService.markAsCompleted(req.params.id, notes, req.user);
+  const { notes, outcome } = req.body;
+  const followUp = await followUpService.markAsCompleted(req.params.id, { notes, outcome }, req.user);
   return res
     .status(200)
     .json(new ApiResponse(200, followUp, "Follow-up marked as completed"));
 });
 
 const cancelFollowUp = asyncHandler(async (req, res) => {
-  const followUp = await followUpService.cancelFollowUp(req.params.id, req.user);
+  const followUp = await followUpService.cancelFollowUp(req.params.id, req.body?.reason, req.user);
   return res
     .status(200)
     .json(new ApiResponse(200, followUp, "Follow-up cancelled successfully"));

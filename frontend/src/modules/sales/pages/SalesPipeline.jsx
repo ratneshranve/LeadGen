@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { SalesLeadDrawer } from "./SalesLeadDrawer";
 import { Modal } from "../../../components/ui/Modal";
+import { ScheduleFollowUpModal } from "../../admin/pages/FollowUps/components/ScheduleFollowUpModal";
 import {
   Phone,
   MessageSquare,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { SalesPagination } from "../../../components/common/SalesPagination";
 import { leadsApi } from "../../../api/leadsApi";
+import { followupsApi } from "../../../api/followupsApi";
 import { adaptLead } from "../../../utils/leadAdapter";
 import "./SalesPages.css";
 
@@ -38,6 +40,10 @@ export const SalesPipeline = () => {
 
   const [pipelineLeads, setPipelineLeads] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [stageError, setStageError] = useState("");
+
+  const [scheduleLead, setScheduleLead] = useState(null);
+  const [drawerRefreshKey, setDrawerRefreshKey] = useState(0);
 
   const fetchLeads = useCallback(() => {
     setIsLoading(true);
@@ -60,13 +66,30 @@ export const SalesPipeline = () => {
 
   const handleMoveStage = (leadId, newStage) => {
     setIsSaving(true);
+    setStageError("");
     leadsApi
       .update(leadId, { status: newStage })
-      .then(() => {
-        setPipelineLeads((prev) => prev.map((item) => (item.id === leadId ? { ...item, stage: newStage, status: newStage } : item)));
+      .then((updated) => {
+        // Use the server copy: closing a lead also clears its next follow-up date.
+        setPipelineLeads((prev) => prev.map((item) => (item.id === leadId ? { ...adaptLead(updated), stage: newStage } : item)));
       })
-      .catch(() => {})
+      .catch((err) => setStageError(err.message || "Couldn't move the lead. Please try again."))
       .finally(() => setIsSaving(false));
+  };
+
+  const handleConfirmSchedule = (newFollowup) => {
+    followupsApi
+      .create({
+        leadId: newFollowup.leadId,
+        type: newFollowup.type,
+        scheduledAt: new Date(`${newFollowup.date}T${newFollowup.time}`).toISOString(),
+        notes: newFollowup.notes,
+      })
+      .then(() => {
+        setScheduleLead(null);
+        setDrawerRefreshKey((k) => k + 1);
+      })
+      .catch((err) => setStageError(err.message || "Failed to schedule follow-up."));
   };
 
   const handleOpenUpdateModal = (lead) => {
@@ -112,7 +135,21 @@ export const SalesPipeline = () => {
           fetchLeads();
         }}
         lead={selectedLead}
+        onScheduleFollowUp={(lead) => setScheduleLead(lead)}
+        refreshKey={drawerRefreshKey}
       />
+
+      <ScheduleFollowUpModal
+        isOpen={scheduleLead !== null}
+        onClose={() => setScheduleLead(null)}
+        leadsList={pipelineLeads}
+        presetLeadId={scheduleLead?.id}
+        onConfirm={handleConfirmSchedule}
+      />
+
+      {stageError && (
+        <div style={{ fontSize: "0.8rem", color: "#b91c1c", background: "#fef2f2", padding: "8px 10px", borderRadius: 8 }}>{stageError}</div>
+      )}
 
       {/* Update Pipeline Stage Modal */}
       <Modal

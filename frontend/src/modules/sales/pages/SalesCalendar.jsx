@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -8,9 +8,14 @@ import {
   Users,
   Clock,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  CalendarClock,
+  Loader2,
 } from "lucide-react";
-import { useAuth } from "../../../context/AuthContext";
+import { followupsApi } from "../../../api/followupsApi";
+import { adaptFollowUp } from "../../../utils/followupAdapter";
+import { useFollowUpActions } from "../components/useFollowUpActions";
+import { toLocalDateStr } from "../components/followupDates";
 import "./SalesPages.css";
 
 const MONTH_NAMES = [
@@ -21,108 +26,13 @@ const MONTH_NAMES = [
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export const SalesCalendar = () => {
-  const { user } = useAuth();
-  const currentSalesperson = user?.name || "Amit Sharma";
-
-  // Current calendar view month & year (Default: Sep 2026 matching mock data)
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 8, 3)); // 3 Sep 2026
-  const [selectedDateStr, setSelectedDateStr] = useState("2026-09-03");
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [selectedDateStr, setSelectedDateStr] = useState(() => toLocalDateStr(new Date()));
   const [searchTerm, setSearchTerm] = useState("");
 
-  // Follow-ups dataset (scoped to sales representative)
-  const [events, setEvents] = useState([
-    {
-      id: "evt-1",
-      leadId: "LD-1001",
-      leadName: "Rahul Sharma",
-      company: "Rahul Traders",
-      type: "Call",
-      dateStr: "2026-09-03",
-      time: "4:00 PM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "Product requirement call & pricing options discussion.",
-      phone: "+91 98765 43210",
-    },
-    {
-      id: "evt-2",
-      leadId: "LD-1004",
-      leadName: "Suresh Patel",
-      company: "Patel Chemicals & Solvents",
-      type: "Call",
-      dateStr: "2026-09-03",
-      time: "2:30 PM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "Pricing negotiation and final timeline discussion.",
-      phone: "+91 98765 11111",
-    },
-    {
-      id: "evt-3",
-      leadId: "LD-1002",
-      leadName: "Priya Verma",
-      company: "Apex Logistics LLP",
-      type: "Meeting",
-      dateStr: "2026-09-04",
-      time: "11:30 AM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "In-person product demonstration and team pitch.",
-      phone: "+91 98765 22222",
-    },
-    {
-      id: "evt-4",
-      leadId: "LD-1003",
-      leadName: "Amit Mehta",
-      company: "Mehta Auto Corp",
-      type: "WhatsApp",
-      dateStr: "2026-09-04",
-      time: "10:00 AM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "Send updated machinery catalog and quotation PDF.",
-      phone: "+91 98765 33333",
-    },
-    {
-      id: "evt-5",
-      leadId: "LD-1005",
-      leadName: "Vikram Aditya",
-      company: "Aditya Machinery",
-      type: "Call",
-      dateStr: "2026-09-08",
-      time: "11:00 AM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "Review commercial proposal and financing terms.",
-      phone: "+91 98765 44444",
-    },
-    {
-      id: "evt-6",
-      leadId: "LD-1006",
-      leadName: "Anand Verma",
-      company: "Verma Technologies",
-      type: "Meeting",
-      dateStr: "2026-09-10",
-      time: "3:30 PM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "Quarterly contract renewal discussion.",
-      phone: "+91 98765 55555",
-    },
-    {
-      id: "evt-7",
-      leadId: "LD-1007",
-      leadName: "Sunil Kapoor",
-      company: "Kapoor Textiles",
-      type: "WhatsApp",
-      dateStr: "2026-09-12",
-      time: "1:00 PM",
-      assignedTo: currentSalesperson,
-      status: "Pending",
-      notes: "Follow up on sample delivery feedback.",
-      phone: "+91 98765 66666",
-    },
-  ]);
+  // Real follow-ups for the visible month (backend scopes them to this salesperson).
+  const [events, setEvents] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -170,14 +80,25 @@ export const SalesCalendar = () => {
     return days;
   }, [year, month]);
 
-  // Toggle status between Pending and Completed
-  const handleToggleStatus = (id) => {
-    setEvents((prev) =>
-      prev.map((evt) =>
-        evt.id === id ? { ...evt, status: evt.status === "Completed" ? "Pending" : "Completed" } : evt
+  const fetchEvents = useCallback(() => {
+    // Cover the whole visible grid, including the padding days of the adjacent months.
+    const from = calendarDays[0].dateStr;
+    const to = calendarDays[calendarDays.length - 1].dateStr;
+    setIsLoading(true);
+    return followupsApi
+      .getAll({ from, to, limit: 200, sort: "scheduledAt" })
+      .then((data) =>
+        setEvents((data.followUps || []).map(adaptFollowUp).filter((evt) => evt.status !== "Cancelled"))
       )
-    );
-  };
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  }, [calendarDays]);
+
+  useEffect(() => {
+    fetchEvents();
+  }, [fetchEvents]);
+
+  const { openComplete, openReschedule, modals } = useFollowUpActions(() => fetchEvents());
 
   // Filter follow-up events by selected date and search keywords
   const displayEvents = useMemo(() => {
@@ -220,6 +141,7 @@ export const SalesCalendar = () => {
 
   return (
     <div className="sales-page-container">
+      {modals}
       {/* 1. Header with Month Navigator & Full-Width Client/Lead Search */}
       <div style={{ background: "var(--surface-gradient)", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }} className="rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
         {/* Top: Month Switcher */}
@@ -298,6 +220,7 @@ export const SalesCalendar = () => {
           <div className="grid grid-cols-7 gap-1 pt-1">
             {calendarDays.map((cd, idx) => {
               const isSelected = selectedDateStr === cd.dateStr;
+              const isToday = cd.dateStr === toLocalDateStr(new Date());
               const hasEvents = (eventCountsByDate[cd.dateStr] || 0) > 0;
               const count = eventCountsByDate[cd.dateStr] || 0;
 
@@ -313,7 +236,7 @@ export const SalesCalendar = () => {
                       : "bg-[var(--surface-tint)] text-slate-400 border border-[var(--line-tint)] hover:bg-[var(--surface-tint)]"
                   }`}
                 >
-                  <span className="text-xs sm:text-sm">{cd.dayNumber}</span>
+                  <span className={`text-xs sm:text-sm ${isToday && !isSelected ? "underline decoration-2 underline-offset-2" : ""}`}>{cd.dayNumber}</span>
 
                   {/* Task Indicator Dot / Badge */}
                   {hasEvents && (
@@ -353,7 +276,11 @@ export const SalesCalendar = () => {
           </span>
         </div>
 
-        {displayEvents.length > 0 ? (
+        {isLoading && events.length === 0 ? (
+          <div className="flex justify-center py-10">
+            <Loader2 size={22} className="spin-icon" />
+          </div>
+        ) : displayEvents.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {displayEvents.map((evt) => (
               <div
@@ -361,8 +288,9 @@ export const SalesCalendar = () => {
                 style={{
                   background: "var(--surface-gradient)",
                   border: "1px solid var(--border-color)",
-                  borderLeft: "4px solid var(--brand)",
-                  boxShadow: "var(--shadow-sm)"
+                  borderLeft: `4px solid ${evt.status === "Completed" ? "#059669" : evt.dateLabel === "Overdue" ? "#dc2626" : "var(--brand)"}`,
+                  boxShadow: "var(--shadow-sm)",
+                  opacity: evt.status === "Completed" ? 0.8 : 1
                 }}
                 className="rounded-xl p-3.5 flex flex-col gap-2.5 transition-all"
               >
@@ -404,7 +332,7 @@ export const SalesCalendar = () => {
 
                 {/* Notes */}
                 {evt.notes && (
-                  <p style={{ background: "#ffffff", border: "1px solid var(--line-tint)", color: "var(--text-main)", fontWeight: 600 }} className="text-xs rounded-lg p-2 leading-relaxed italic">
+                  <p style={{ background: "#ffffff", border: "1px solid var(--line-tint)", color: "var(--text-main)", fontWeight: 600, whiteSpace: "pre-line" }} className="text-xs rounded-lg p-2 leading-relaxed italic">
                     "{evt.notes}"
                   </p>
                 )}
@@ -412,6 +340,8 @@ export const SalesCalendar = () => {
                 {/* Bottom Actions: Quick Call, WhatsApp & Status Toggle */}
                 <div className="flex items-center justify-between pt-1 border-t border-line">
                   <div className="flex items-center gap-1.5">
+                    {evt.phone && (
+                    <>
                     <a
                       href={`tel:${evt.phone}`}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-ember bg-[var(--accent-2-soft)] hover:bg-[var(--accent-2-soft)] border border-[var(--accent-2-border)] transition-all text-decoration-none"
@@ -426,19 +356,37 @@ export const SalesCalendar = () => {
                     >
                       <MessageSquare size={11} /> WhatsApp
                     </a>
+                    </>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(evt.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      evt.status === "Completed"
-                        ? "text-emerald-700 bg-emerald-50 border border-emerald-200"
-                        : "text-amber-700 bg-amber-50 border border-amber-200"
-                    }`}
-                  >
-                    <CheckCircle2 size={12} /> {evt.status}
-                  </button>
+                  {evt.status === "Completed" ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                      <CheckCircle2 size={12} /> Completed
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openReschedule(evt)}
+                        title="Reschedule"
+                        className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-[var(--line-tint)] text-slate-700 cursor-pointer"
+                      >
+                        <CalendarClock size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openComplete(evt)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          evt.dateLabel === "Overdue"
+                            ? "text-red-700 bg-red-50 border border-red-200"
+                            : "text-amber-700 bg-amber-50 border border-amber-200"
+                        }`}
+                      >
+                        <CheckCircle2 size={12} /> {evt.dateLabel === "Overdue" ? "Overdue · Done" : "Mark done"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

@@ -1,4 +1,5 @@
 const Lead = require("../../models/Lead.model");
+const FollowUp = require("../../models/FollowUp.model");
 const ApiError = require("../../utils/apiError");
 const { LeadQueryBuilder } = require("../../utils/queryBuilder");
 const activityService = require("../activity/activity.service");
@@ -196,6 +197,12 @@ class LeadService {
     const previousStageName = lead.stageId?.name || "N/A";
     const previousNotes = lead.notes;
 
+    // Reassignment is admin/manager-only (PATCH /:id/assign); don't let a rep slip it
+    // through the general update endpoint.
+    if (user.role === "salesperson") {
+      delete updateData.assignedTo;
+    }
+
     const updatedLead = await Lead.findByIdAndUpdate(leadId, updateData, {
       new: true,
       runValidators: true,
@@ -226,6 +233,27 @@ class LeadService {
       // for future retraining alongside the synthetic seed data.
       if (updateData.status === "Converted" || updateData.status === "Lost") {
         mlFeedbackService.recordOutcome(updatedLead, updateData.status === "Converted");
+
+        // A closed lead needs no more chasing - cancel its open follow-ups so they stop
+        // showing as due/overdue and never escalate to a manager.
+        const closed = await FollowUp.updateMany(
+          { leadId: lead._id, status: "Pending", isDeleted: false },
+          { status: "Cancelled" }
+        );
+        await Lead.updateOne({ _id: lead._id }, { nextFollowUpDate: null });
+        updatedLead.nextFollowUpDate = null;
+        if (closed.modifiedCount > 0) {
+          await activityService.logActivity({
+            leadId: lead._id,
+            userId: user._id,
+            userRole: user.role,
+            actionType: "FOLLOWUP_CANCELLED",
+            entityType: "followup",
+            entityId: lead._id,
+            title: "Open Follow-ups Closed",
+            description: `${closed.modifiedCount} pending follow-up(s) cancelled because the lead was marked ${updateData.status}.`,
+          });
+        }
       }
     }
 

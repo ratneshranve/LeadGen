@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Users,
@@ -17,6 +17,8 @@ import {
 import { useAuth } from "../../../context/AuthContext";
 import { dashboardApi } from "../../../api/dashboardApi";
 import { followupsApi } from "../../../api/followupsApi";
+import { adaptFollowUp } from "../../../utils/followupAdapter";
+import { useFollowUpActions } from "../components/useFollowUpActions";
 import { FloatingStack } from "../../../components/brand/BrandMark";
 import { Marquee } from "../../../components/motion/Marquee";
 import { Reveal } from "../../../components/motion/Reveal";
@@ -32,26 +34,34 @@ export const SalesDashboard = () => {
   const [todayTasks, setTodayTasks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    setIsLoading(true);
+  const loadDashboard = useCallback(() => {
     // Both endpoints auto-scope to the logged-in salesperson's own leads/follow-ups.
-    Promise.all([
+    return Promise.all([
       dashboardApi.getStats().then((data) => setKpi(data.kpi)),
-      followupsApi.getAll({ status: "Pending", limit: 5, sort: "scheduledAt" }).then((data) => {
+      followupsApi.getAll({ status: "Pending", limit: 100, sort: "scheduledAt" }).then((data) => {
+        // "Today's schedule" = everything overdue plus everything due today, oldest first.
         setTodayTasks(
-          (data.followUps || []).map((f) => ({
-            lead: f.leadId?.name || "Lead",
-            company: f.leadId?.company || "Direct Prospect",
-            type: f.type,
-            time: new Date(f.scheduledAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-            phone: f.leadId?.phone || "",
-          }))
+          (data.followUps || [])
+            .map(adaptFollowUp)
+            .filter((f) => f.dateLabel === "Overdue" || f.dateLabel === "Today")
+            .map((f) => ({
+              ...f,
+              lead: f.leadName,
+              company: f.company || "Direct Prospect",
+              time: f.scheduledAt.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
+              isOverdue: f.dateLabel === "Overdue",
+            }))
         );
       }),
-    ])
-      .catch(() => {})
-      .finally(() => setIsLoading(false));
+    ]).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    setIsLoading(true);
+    loadDashboard().finally(() => setIsLoading(false));
+  }, [loadDashboard]);
+
+  const { openComplete, modals } = useFollowUpActions(() => loadDashboard());
 
   const safeKpi = kpi || { totalLeads: 0, activeLeads: 0, pendingFollowUps: 0, convertedLeads: 0 };
 
@@ -118,6 +128,7 @@ export const SalesDashboard = () => {
 
   return (
     <div className="sales-page-container sales-home">
+      {modals}
       {/* Hero */}
       <section className="sh-hero">
         <div className="sh-hero-copy">
@@ -215,10 +226,14 @@ export const SalesDashboard = () => {
 
           <div className="sh-task-list">
             {todayTasks.length === 0 && (
-              <div className="sh-empty">No pending follow-ups. You're all caught up.</div>
+              <div className="sh-empty">Nothing due today. You're all caught up.</div>
             )}
-            {todayTasks.map((task, idx) => (
-              <div key={idx} className="sales-mobile-task-card" style={{ animationDelay: `${idx * 0.06}s` }}>
+            {todayTasks.slice(0, 6).map((task, idx) => (
+              <div
+                key={task.id}
+                className="sales-mobile-task-card"
+                style={{ animationDelay: `${idx * 0.06}s`, ...(task.isOverdue ? { borderLeft: "3px solid #dc2626" } : {}) }}
+              >
                 <div className="sales-task-left-content">
                   <div className="sales-task-icon-circle">
                     <Clock size={16} />
@@ -230,6 +245,8 @@ export const SalesDashboard = () => {
                 </div>
 
                 <div className="sales-task-actions">
+                  {task.phone && (
+                  <>
                   <a
                     href={`tel:${task.phone}`}
                     className="btn-mobile-call"
@@ -248,7 +265,20 @@ export const SalesDashboard = () => {
                   >
                     <MessageSquare size={12} />
                   </a>
-                  <span className="sales-task-time-badge">{task.time}</span>
+                  </>
+                  )}
+                  <span className="sales-task-time-badge" style={task.isOverdue ? { color: "#b91c1c" } : undefined}>
+                    {task.isOverdue ? task.date.replace(/, \d{4}$/, "") : task.time}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-mobile-call"
+                    title="Mark done"
+                    onClick={() => openComplete(task)}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <CheckCircle2 size={12} />
+                  </button>
                 </div>
               </div>
             ))}

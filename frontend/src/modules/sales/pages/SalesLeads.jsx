@@ -7,16 +7,19 @@ import {
   ChevronRight,
   X,
   Loader2,
+  Clock,
 } from "lucide-react";
 import { SalesLeadDrawer } from "./SalesLeadDrawer";
+import { ScheduleFollowUpModal } from "../../admin/pages/FollowUps/components/ScheduleFollowUpModal";
 import { ToastNotification } from "../../admin/pages/AddLead/components/ToastNotification";
 import { SalesPagination } from "../../../components/common/SalesPagination";
 import { leadsApi } from "../../../api/leadsApi";
+import { followupsApi } from "../../../api/followupsApi";
 import { adaptLead } from "../../../utils/leadAdapter";
 import "./SalesPages.css";
 
 export const SalesLeads = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get("status") || searchParams.get("tab");
 
   const [activeTab, setActiveTab] = useState("All");
@@ -33,6 +36,9 @@ export const SalesLeads = () => {
 
   const [leads, setLeads] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const [scheduleLead, setScheduleLead] = useState(null);
+  const [drawerRefreshKey, setDrawerRefreshKey] = useState(0);
 
   const fetchLeads = useCallback(() => {
     setIsLoading(true);
@@ -52,6 +58,17 @@ export const SalesLeads = () => {
   useEffect(() => {
     if (statusParam) setActiveTab(statusParam);
   }, [statusParam]);
+
+  // ?lead=<id> (e.g. from a notification) opens that lead's drawer once leads load.
+  const leadParam = searchParams.get("lead");
+  useEffect(() => {
+    if (!leadParam || leads.length === 0) return;
+    const match = leads.find((l) => l.id === leadParam);
+    if (match) {
+      setSelectedLead(match);
+      setIsModalOpen(true);
+    }
+  }, [leadParam, leads]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -90,6 +107,27 @@ export const SalesLeads = () => {
     setIsModalOpen(true);
   };
 
+  const handleConfirmSchedule = (newFollowup) => {
+    followupsApi
+      .create({
+        leadId: newFollowup.leadId,
+        type: newFollowup.type,
+        scheduledAt: new Date(`${newFollowup.date}T${newFollowup.time}`).toISOString(),
+        notes: newFollowup.notes,
+      })
+      .then(() => {
+        setToastMessage(`Follow-up scheduled for ${newFollowup.leadName}`);
+        setIsToastOpen(true);
+        setScheduleLead(null);
+        setDrawerRefreshKey((k) => k + 1);
+        fetchLeads();
+      })
+      .catch((err) => {
+        setToastMessage(err.message || "Failed to schedule follow-up.");
+        setIsToastOpen(true);
+      });
+  };
+
   const getStatusBadgeClass = (status) => {
     const s = (status || "new").toLowerCase().replace(/[^a-z]/g, "");
     return `mobile-badge mobile-badge-${s}`;
@@ -103,9 +141,24 @@ export const SalesLeads = () => {
         isOpen={isModalOpen && selectedLead !== null}
         onClose={() => {
           setIsModalOpen(false);
+          if (searchParams.get("lead")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("lead");
+            setSearchParams(next, { replace: true });
+          }
           fetchLeads(); // pick up any score/status changes made while the drawer was open
         }}
         lead={selectedLead}
+        onScheduleFollowUp={(lead) => setScheduleLead(lead)}
+        refreshKey={drawerRefreshKey}
+      />
+
+      <ScheduleFollowUpModal
+        isOpen={scheduleLead !== null}
+        onClose={() => setScheduleLead(null)}
+        leadsList={leads}
+        presetLeadId={scheduleLead?.id}
+        onConfirm={handleConfirmSchedule}
       />
 
       {/* Search Bar */}
@@ -201,6 +254,19 @@ export const SalesLeads = () => {
                         Score: {lead.score}/100
                       </span>
                     )}
+                    {leadStage !== "Converted" && leadStage !== "Lost" &&
+                      (lead.nextFollowUpDate ? (
+                        <span
+                          className="lead-card-meta-item"
+                          style={lead.nextFollowUpDate < new Date() ? { background: "#fef2f2", color: "#b91c1c" } : undefined}
+                        >
+                          <Clock size={11} /> Next: {lead.nextFollowUp}
+                        </span>
+                      ) : (
+                        <span className="lead-card-meta-item" style={{ background: "#fffbeb", color: "#b45309" }}>
+                          No follow-up set
+                        </span>
+                      ))}
                   </div>
 
                   <div className="lead-card-actions">

@@ -14,6 +14,8 @@ export const followupsApi = {
   create: (data) => apiClient.post("/followups", data),
   update: (id, data) => apiClient.patch(`/followups/${id}`, data),
   remove: (id) => apiClient.delete(`/followups/${id}`),
-  complete: (id, notes) => apiClient.patch(`/followups/${id}/complete`, { notes }),
-  cancel: (id) => apiClient.patch(`/followups/${id}/cancel`),
+  // payload: { outcome, notes } - a plain string is still accepted as notes.
+  complete: (id, payload = {}) =>
+    apiClient.patch(`/followups/${id}/complete`, typeof payload === "string" ? { notes: payload } : payload),
+  cancel: (id, reason) => apiClient.patch(`/followups/${id}/cancel`, reason ? { reason } : {}),
 };

@@ -5,7 +5,6 @@ import {
   MessageSquare,
   Mail,
   Users,
-  CheckSquare,
   ChevronDown,
   User,
   Check
@@ -14,7 +13,17 @@ import { Modal } from "../../../../../components/ui/Modal";
 import { useAuth } from "../../../../../context/AuthContext";
 import { getStoredLeads } from "../../Leads/data/leadsMockData";
 
-export const ScheduleFollowUpModal = ({ isOpen, onClose, leadsList = [], onConfirm }) => {
+// presetLeadId / presets ({ type, date, time, notes }) pre-fill the form each time it opens,
+// e.g. "Schedule next follow-up" from a lead or right after completing one.
+export const ScheduleFollowUpModal = ({
+  isOpen,
+  onClose,
+  leadsList = [],
+  onConfirm,
+  presetLeadId = null,
+  presets = null,
+  title = "Schedule Follow-up",
+}) => {
   const { user, isAdmin } = useAuth();
   const currentSalesperson = user?.name || "Amit Sharma";
 
@@ -55,7 +64,6 @@ export const ScheduleFollowUpModal = ({ isOpen, onClose, leadsList = [], onConfi
     { value: "WhatsApp", label: "WhatsApp", icon: MessageSquare, color: "#16a34a" },
     { value: "Email", label: "Email", icon: Mail, color: "var(--accent-2)" },
     { value: "Meeting", label: "Meeting", icon: Users, color: "#9333ea" },
-    { value: "Task", label: "Task", icon: CheckSquare, color: "var(--brand)" },
   ];
 
   // Close dropdowns on click outside
@@ -77,22 +85,28 @@ export const ScheduleFollowUpModal = ({ isOpen, onClose, leadsList = [], onConfi
   }, [isTypeDropdownOpen, isLeadDropdownOpen]);
 
   // Sync state whenever modal opens or assigned leads list updates
+  const wasOpenRef = useRef(false);
   useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
     if (isOpen) {
-      const currentSelected = assignedLeads.find((l) => l.id === formData.leadId) || assignedLeads[0];
+      const preferredId = justOpened && presetLeadId ? presetLeadId : formData.leadId;
+      const currentSelected = assignedLeads.find((l) => l.id === preferredId) || assignedLeads[0];
       const rep = !isAdmin ? currentSalesperson : (currentSelected?.salesperson || currentSelected?.assignedTo || "");
       setFormData((prev) => ({
         ...prev,
+        ...(justOpened && presets ? presets : {}),
+        ...(justOpened && !presets ? { notes: "" } : {}),
         leadId: currentSelected?.id || "",
         assignedTo: rep,
-        date: prev.date || new Date().toISOString().split("T")[0],
-        time: prev.time || "15:00",
+        date: (justOpened && presets?.date) || prev.date || new Date().toISOString().split("T")[0],
+        time: (justOpened && presets?.time) || prev.time || "15:00",
       }));
       setErrors({});
       setIsTypeDropdownOpen(false);
       setIsLeadDropdownOpen(false);
     }
-  }, [isOpen, assignedLeads, isAdmin, currentSalesperson]);
+  }, [isOpen, assignedLeads, isAdmin, currentSalesperson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedLead = assignedLeads.find((l) => l.id === formData.leadId) || assignedLeads[0] || null;
 
@@ -153,7 +167,7 @@ export const ScheduleFollowUpModal = ({ isOpen, onClose, leadsList = [], onConfi
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Schedule Follow-up" maxWidth="520px">
+    <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="520px">
       <style>{`
         .sched-followup-grid-2 {
           display: grid;

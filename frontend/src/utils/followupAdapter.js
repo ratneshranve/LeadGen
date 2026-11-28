@@ -21,6 +21,7 @@ export const adaptFollowUp = (f) => {
     leadId: f.leadId?._id || f.leadId,
     leadName: f.leadId?.name || "Lead",
     company: f.leadId?.company || "",
+    leadStatus: f.leadId?.status || "",
     phone: f.leadId?.phone || "",
     email: f.leadId?.email || "",
     type: f.type,
@@ -28,9 +29,12 @@ export const adaptFollowUp = (f) => {
     assignedTo: f.assignedTo?.name || "Unassigned",
     assignedToId: f.assignedTo?._id || f.assignedTo,
     date: scheduled.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }),
-    dateStr: scheduled.toISOString().split("T")[0],
+    // Local calendar date (toISOString would give the UTC date, off by one near midnight IST).
+    dateStr: `${scheduled.getFullYear()}-${String(scheduled.getMonth() + 1).padStart(2, "0")}-${String(scheduled.getDate()).padStart(2, "0")}`,
     time: scheduled.toTimeString().slice(0, 5),
     status: f.status,
+    scheduledAt: scheduled,
+    completedAt: f.completedAt ? new Date(f.completedAt) : null,
     dateLabel: computeDateLabel(scheduled, f.status),
     raw: f,
   };

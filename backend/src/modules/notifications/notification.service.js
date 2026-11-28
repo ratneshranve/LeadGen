@@ -162,24 +162,22 @@ class NotificationService {
 
   // --- Read Status Queries ---
 
+  // A user sees notifications addressed to them personally, plus broadcasts (no
+  // recipientId) for their role. Personal notifications carry a targetRole too, so
+  // matching on targetRole alone would show one rep's reminders to every other rep.
+  visibilityQuery(user) {
+    const roles = user.role === "salesperson" ? ["salesperson", "all"] : ["admin", "all"];
+    return {
+      $or: [{ recipientId: user._id }, { recipientId: null, targetRole: { $in: roles } }],
+    };
+  }
+
   async getUserNotifications(user) {
-    const query = {};
-
-    if (user.role === "admin") {
-      query.$or = [{ targetRole: "admin" }, { targetRole: "all" }, { recipientId: user._id }];
-    } else {
-      query.$or = [
-        { recipientId: user._id },
-        { targetRole: "salesperson" },
-        { targetRole: "all" },
-      ];
-    }
-
-    return await Notification.find(query).sort("-createdAt").limit(50);
+    return await Notification.find(this.visibilityQuery(user)).sort("-createdAt").limit(50);
   }
 
   async markAsRead(notificationId, user) {
-    const notif = await Notification.findById(notificationId);
+    const notif = await Notification.findOne({ _id: notificationId, ...this.visibilityQuery(user) });
     if (notif) {
       notif.isRead = true;
       await notif.save();
@@ -188,14 +186,7 @@ class NotificationService {
   }
 
   async markAllAsRead(user) {
-    const query = {};
-    if (user.role === "admin") {
-      query.$or = [{ targetRole: "admin" }, { targetRole: "all" }, { recipientId: user._id }];
-    } else {
-      query.$or = [{ recipientId: user._id }, { targetRole: "salesperson" }, { targetRole: "all" }];
-    }
-
-    await Notification.updateMany(query, { $set: { isRead: true } });
+    await Notification.updateMany(this.visibilityQuery(user), { $set: { isRead: true } });
     return true;
   }
 }
