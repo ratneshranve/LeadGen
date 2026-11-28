@@ -48,7 +48,7 @@ class AiResponseService {
    */
   async generateDraft(lead, interactions = []) {
     const genAI = getClient();
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
 
     const prompt = buildPrompt(lead, interactions);
     const result = await model.generateContent(prompt);
