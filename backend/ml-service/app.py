@@ -78,6 +78,8 @@ def predict(features: LeadFeatures, x_api_key: str | None = Header(default=None)
 
     import pandas as pd
 
+import utils.transport
+import utils.session
     row = pd.DataFrame([features.model_dump()]).rename(
         columns={
             "source": "source",
